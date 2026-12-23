@@ -1,0 +1,8 @@
+# Không đưa bản ghi máy hoặc Bluetooth lên GitHub
+sysdiagnose*
+*.tar.gz
+*.tgz
+*.pklg
+*.btsnoop
+*.log
+.claude/
