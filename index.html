@@ -38,6 +38,8 @@ button:focus-visible, .file:focus-within, #screen:focus-visible, summary:focus-v
 progress { width:100%; height:10px; margin-top:12px; accent-color:var(--accent); }
 ul { margin:0; padding-left:20px; }
 pre { font:12px/1.5 Consolas,monospace; max-height:260px; overflow:auto; background:var(--bg); border-radius:8px; padding:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 16px; margin:14px 0 0; padding-top:12px; border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+dt { color:var(--muted); } dd { margin:0; text-align:right; }
 footer { margin-top:24px; font-size:14px; color:var(--muted); }
 footer a { color:var(--accent); }
 </style>
@@ -71,6 +73,7 @@ footer a { color:var(--accent); }
           <button id="connectAll">Không thấy sạc? Hiện mọi thiết bị</button>
         </div>
         <p id="connMsg" class="msg" role="status"></p>
+        <dl id="stats" hidden></dl>
       </section>
 
       <section>
@@ -150,6 +153,7 @@ function describe(cmd, p) {
   if (cmd < 0x0100) return p.length + " byte";
   const st = p.length && p[0] < 0xa0 ? "trạng thái " + hex(p.slice(0, 1)) + " " : "";
   return st + [...untlv(p)].map(([t, v]) => {
+    if (cmd === 0x0200 && t === 0xc0) return "c0=[tên ẩn]"; // tên người dùng đặt cho sạc
     const isText = v.length > 5 && [...v.slice(1)].every((x) => x === 0 || (x > 31 && x < 127));
     return hex([t]) + "=" + (isText ? "[chuỗi ẩn]" : hex(v));
   }).join(" ");
@@ -201,7 +205,8 @@ class Session {
     const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: peerKey }, pair.privateKey, 256));
     await this.setKey(secret.slice(0, 16), secret.slice(16, 28));
 
-    await this.ask(1, 0x0022, [[0xa1, now()], [0xa3, unhex("808fffff")], [0xa5, ascii("CST-8")]]);
+    const tz = new Date().getTimezoneOffset(); // số phút lệch về phía tây UTC, Việt Nam = -420
+    await this.ask(1, 0x0022, [[0xa1, now()], [0xa3, le(tz * 60, 4)], [0xa5, ascii(posixTz(tz))]]);
     // Mã phiên 40 ký tự ngẫu nhiên, giữ lại để lần sau dùng cùng mã. Không phải tài khoản Anker.
     // Trả lời: 00 = đã cho phép, 09 = chờ bấm nút trên sạc để xác nhận máy này.
     let auth = await this.ask(1, 0x0027, [[0xa1, now()], [0xa2, ascii(sessionId())]], 5000);
@@ -215,9 +220,9 @@ class Session {
     log("sạc đã cho phép máy này");
     this.ready = true;
     await this.status().catch(() => log("0200 không trả lời"));
-    this.beat = setInterval(() => { if (!busy) this.status().catch(() => {}); }, 20000);
+    this.beat = setInterval(() => { if (!busy) this.status(true).catch(() => {}); }, 5000);
   }
-  status() { return this.ask(0x0f, 0x0200, [[0xa1, unhex("21")], [0xfe, now()]]); }
+  status(quiet = false) { this.quiet = quiet; return this.ask(0x0f, 0x0200, [[0xa1, unhex("21")], [0xfe, now()]]); }
   close() {
     clearInterval(this.beat); this.ready = false;
     if (this.n && this.onData) this.n.removeEventListener("characteristicvaluechanged", this.onData);
@@ -230,7 +235,7 @@ class Session {
       const body = new Uint8Array(await crypto.subtle.encrypt(this.gcm, this.key, tlv(items)));
       const head = cat([0xff, 0x09], le(body.length + 10, 2), [3, 0, group, (cmd >> 8) | 0x40, cmd & 255], body);
       const frame = cat(head, [xor(head)]);
-      if (cmd !== 0x0221) log("→ " + cmdName(cmd));
+      if (cmd !== 0x0221 && !(cmd === 0x0200 && this.quiet)) log("→ " + cmdName(cmd));
       if (this.w.properties.writeWithoutResponse) await this.w.writeValueWithoutResponse(frame);
       else await this.w.writeValueWithResponse(frame);
     });
@@ -266,11 +271,17 @@ class Session {
     }
     if (enc) p = new Uint8Array(await crypto.subtle.decrypt(this.gcm, this.key, p));
     if (cmd === 0x0300) { const a = untlv(p).get(0xa2); if (a && a.length >= 3 && a[0] === 4 && a[1] <= 100) showBattery(a[1]); }
-    else log("← " + cmdName(cmd) + "  " + describe(cmd, p));
+    else if (!(cmd === 0x0200 && this.quiet)) log("← " + cmdName(cmd) + "  " + describe(cmd, p));
+    if (cmd === 0x0200) showStats(p);
     if (cmd === 0x0223) this.send(0x0f, 0x0a23, [[0xa1, unhex("21")], [0xfe, now()]]).catch(() => {}); // sạc hỏi "còn đó không"
     const w = this.waiters.get(cmd);
     if (w) w.ok(p);
   }
+}
+// Múi giờ kiểu POSIX, dấu ngược với cách viết thường: UTC+7 là "STD-7".
+function posixTz(west) {
+  const a = Math.abs(west), m = a % 60;
+  return "STD" + (west < 0 ? "-" : "") + Math.floor(a / 60) + (m ? ":" + String(m).padStart(2, "0") : "");
 }
 function sessionId() {
   const fresh = () => hex(crypto.getRandomValues(new Uint8Array(20)));
@@ -420,9 +431,30 @@ cv.onkeydown = (e) => { const d = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], Arro
 let session = null, busy = false, stop = false;
 function say(id, text, cls = "") { $(id).textContent = text; $(id).className = "msg " + cls; }
 function showBattery(pct) { if (session && session.ready) say("connMsg", "Đã kết nối. Pin " + pct + "%.", "ok"); }
+// Bản trạng thái 0200: b2/b3 = tổng vào/ra, b4 = đế sạc, b5/b6/b9 = cổng C1/C2/A, bc/bd = nhiệt độ. Đơn vị 0,1.
+function showStats(p) {
+  const f = untlv(p), num = (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  const u16 = (v, i) => (v[i] | (v[i + 1] << 8)) / 10, rows = [];
+  const total = (t) => { const v = f.get(t); return v && v.length >= 4 && v[0] === 4 ? u16(v, 2) : null; };
+  const bat = f.get(0xa6), inW = total(0xb2), outW = total(0xb3), left = f.get(0xa7), health = f.get(0xa9);
+  if (bat && bat.length >= 2 && bat[1] <= 100) rows.push(["Pin", bat[1] + "%"]);
+  if (inW !== null) rows.push(["Đang nạp vào", num(inW) + " W"]);
+  if (inW && left && left.length >= 4 && left[2] + left[3]) rows.push(["Đầy sau", left[2] + " giờ " + left[3] + " phút"]);
+  if (outW !== null) rows.push(["Đang cấp ra", num(outW) + " W"]);
+  for (const [t, name] of [[0xb5, "Cổng C1"], [0xb6, "Cổng C2"], [0xb9, "Cổng A"], [0xb4, "Đế sạc"]]) {
+    const v = f.get(t);
+    if (!v || v.length < 8 || v[0] !== 4 || (t === 0xb4 && !v[1])) continue;
+    rows.push([name, v[1] ? (v[1] === 2 || t === 0xb4 ? "Vào " : "Ra ") + num(u16(v, 6)) + " W (" + num(u16(v, 2)) + " V, " + num(u16(v, 4)) + " A)" : "Không dùng"]);
+  }
+  const temps = [0xbc, 0xbd].map((t) => f.get(t)).filter((v) => v && v.length === 2).map((v) => v[1]);
+  if (temps.length) rows.push(["Nhiệt độ", Math.max(...temps) + " °C"]);
+  if (health && health.length === 2 && health[1] <= 100) rows.push(["Sức khỏe pin", health[1] + "%"]);
+  $("stats").replaceChildren(...rows.flatMap(([k, v]) => { const a = document.createElement("dt"), b = document.createElement("dd"); a.textContent = k; b.textContent = v; return [a, b]; }));
+}
 function refresh() {
   const on = !!(session && session.ready);
   $("connect").textContent = on ? "Ngắt kết nối" : "Kết nối";
+  $("stats").hidden = !on;
   $("connect").disabled = busy; $("connectAll").disabled = busy; $("connectAll").hidden = on;
   $("reset").disabled = !on || busy; $("send").disabled = !on || busy || !img;
 }

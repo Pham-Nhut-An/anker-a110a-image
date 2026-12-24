@@ -19,6 +19,8 @@ Hoặc tải `index.html` về rồi mở bằng Chrome hay Edge.
 
 Muốn bỏ ảnh, bấm **Về đồng hồ gốc**.
 
+Mỗi lần kết nối, app cũng chỉnh giờ trên sạc theo múi giờ của máy bạn, và hiện pin, nhiệt độ, công suất từng cổng.
+
 ## Máy nào dùng được
 
 | Thiết bị | Tình trạng |
