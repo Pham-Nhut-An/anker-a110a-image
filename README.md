@@ -4,7 +4,7 @@
 
 Tác giả: [Pham-Nhut-An](https://github.com/Pham-Nhut-An)
 
-**Mở app: https://pham-nhut-an.github.io/anker-a110a-image/**
+**Mở app: https://jardani-pham.work/anker-a110a-image/**
 
 Hoặc tải `index.html` về rồi mở bằng Chrome hay Edge.
 
@@ -14,7 +14,7 @@ Hoặc tải `index.html` về rồi mở bằng Chrome hay Edge.
 2. Mở trang bằng Chrome hoặc Edge trên máy tính có Bluetooth.
 3. Bấm nút trên sạc cho màn hình sáng, rồi bấm **Kết nối** và chọn sạc.
 4. Lần đầu, sạc sẽ chờ bạn bấm nút trên thân máy để cho phép.
-5. Bấm **Mở ảnh**, kéo để canh khung, rồi bấm **Gửi ảnh**. Để sạc gần máy khoảng 10–20 giây.
+5. Bấm **Mở ảnh** (hoặc thả, dán ảnh vào trang), kéo để canh khung, lăn chuột để phóng to, rồi bấm **Gửi ảnh**. Để sạc gần máy khoảng 10–20 giây.
 6. Chờ màn hình chuyển sang đồng hồ. Ảnh nằm phía sau giờ.
 
 Muốn bỏ ảnh, bấm **Về đồng hồ gốc**.
@@ -45,5 +45,7 @@ Dự án cá nhân, không thuộc Anker và không được Anker hỗ trợ. T
 Giao thức Bluetooth dựa trên tài liệu công khai của [LYJW131/anker-prime-desktop](https://github.com/LYJW131/anker-prime-desktop), [orangeboyChen/ha-anker](https://github.com/orangeboyChen/ha-anker), [flip-dots/SolixBLE](https://github.com/flip-dots/SolixBLE), [Goldfishy56/Anker-Time-Left](https://github.com/Goldfishy56/Anker-Time-Left) và [atc1441/Anker_Prime_BLE_hacking](https://github.com/atc1441/Anker_Prime_BLE_hacking). Lệnh đổi hình của A110A được tìm ra từ bản ghi Bluetooth trên máy của tác giả.
 
 ## Bản quyền
+
+Phông chữ Be Vietnam Pro và Space Grotesk dùng theo giấy phép SIL OFL 1.1, nhúng sẵn trong trang.
 
 © 2026 Pham-Nhut-An. Bạn được dùng app miễn phí. Vui lòng không sửa rồi đăng lại khi chưa hỏi tác giả.
